@@ -1,0 +1,18 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# Virtual environment
+.venv/
+
+# Local secrets
+OPENAI_API_KEY.txt
+
+# Runtime artifacts
+artifacts/runtime/
+
+# OS/editor
+.DS_Store
+Thumbs.db

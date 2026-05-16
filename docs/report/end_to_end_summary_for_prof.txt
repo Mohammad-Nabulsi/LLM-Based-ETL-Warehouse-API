@@ -1,0 +1,98 @@
+Sakila DW Project - End-to-End Conceptual Summary
+Date: 2026-05-16
+
+1) Objective
+- Convert Sakila OLTP dump data into an analytics-ready dimensional warehouse.
+- Expose the ETL process and validations through both CLI and API.
+- Support static SQL analytics and natural-language-to-SQL analytics.
+
+2) Final project hierarchy
+- data/source/sakila_dump.sql: OLTP source dump
+- sql/01_create_dw_schema.sql: warehouse schema DDL
+- sql/02_sample_bi_queries.sql: sample BI SQL
+- api.py: FastAPI/Uvicorn API orchestration
+- etl.py + extract.py + transform.py + load.py: CLI and stage logic
+- utils/: parsing, transformation, loading, quality checks
+- artifacts/runtime/: generated runtime outputs
+- docs/report/report.docx: main report
+- docs/report/report_update_2026-05-16.md: hierarchy/path change addendum
+
+3) ETL architecture
+- Extract:
+  - Parse required source tables from SQL dump.
+  - Ensure required tables/columns are present.
+- Clean:
+  - Trim text, normalize casing, remove duplicates, parse datetimes, numeric conversion.
+- Transform:
+  - Build dimensions: dim_date, dim_customer, dim_staff, dim_store, dim_film, dim_actor, dim_category, dim_language.
+  - Build bridges: bridge_film_actor, bridge_film_category.
+  - Build facts: fact_rental, fact_payment, fact_inventory_snapshot.
+  - Compute measures: rental_count, payment_count, payment_amount, duration, late_days, is_late, inventory_count.
+  - Map OLTP IDs to surrogate keys.
+- Load:
+  - Create DB schema from sql/01_create_dw_schema.sql.
+  - Load dimensions/bridges/facts in dependency order.
+  - Write ETL quality checks and run audit outputs.
+
+4) API pipeline flow (stateful IDs)
+- POST /extract -> extract_id
+- POST /clean (extract_id) -> clean_id
+- POST /transform (clean_id) -> transform_id
+- POST /load (transform_id)
+- POST /export/csv (transform_id)
+
+Why IDs exist:
+- IDs link each stage output to the next stage input.
+- State is kept in-memory while server is running.
+
+5) Validation design
+- Validation definitions endpoint:
+  - GET /validations/catalog
+- Stage validation endpoints:
+  - POST /validate/extract (extract_id):
+    - Source validation: missing customer_id, missing rental_date, invalid payment amounts, duplicate rows.
+    - Structure checks: required tables/columns.
+  - POST /validate/transform (transform_id):
+    - Transformation validation: return_date >= rental_date, payment_amount >= 0, valid FK mappings, no orphan records.
+    - Warehouse validation: fact->dimension key integrity, surrogate key uniqueness, no null required keys.
+    - Business-rule validation: late-return logic, missing returns, many-to-many bridge consistency, date key creation, historical consistency.
+
+6) Query and visualization capabilities
+- Static SQL:
+  - GET /queries/list
+  - POST /queries/run
+  - POST /queries/run-all
+- LLM SQL:
+  - GET /llm/prompts (static prompt library with index selection)
+  - POST /llm/ask-query
+  - POST /llm/ask-query-visualization
+  - GET /llm/ask-query-visualization/image
+- Built-in chart endpoints:
+  - POST /visualizations/quality-checks
+  - POST /visualizations/warehouse-counts
+
+7) Cleanup and reproducibility
+- POST /admin/reset-workspace:
+  - Deletes runtime outputs under artifacts/runtime.
+  - Deletes default runtime DB artifacts/runtime/warehouse_api.db.
+  - Clears in-memory stage caches.
+- Enables repeatable "from scratch" demos.
+
+8) Security handling
+- API key is not required in request bodies anymore.
+- LLM endpoints read key from:
+  - OPENAI_API_KEY env var, or
+  - OPENAI_API_KEY.txt local file.
+- .gitignore excludes OPENAI_API_KEY.txt to avoid accidental leaks.
+
+9) Key improvements made during this iteration
+- Reorganized project into cleaner data/sql/docs/artifacts hierarchy.
+- Removed stale/generated leftovers from prior iterations.
+- Separated stage validation into dedicated endpoints by stage ID.
+- Added runtime cleanup endpoint and documentation updates.
+
+10) How to explain this succinctly
+- "We built a full ETL + validation + analytics API around Sakila."
+- "The pipeline is stage-based with IDs (extract->clean->transform->load)."
+- "Validation is explicit and separated per stage through dedicated endpoints."
+- "The project can be reset and re-run cleanly for reproducible demos."
